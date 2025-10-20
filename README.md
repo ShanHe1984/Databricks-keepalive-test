@@ -32,10 +32,29 @@ Databricks部署节点视频教程：https://youtu.be/r35kK77PlLg
 
 在部署平台设置以下环境变量：
 
-- `DATABRICKS_HOST`: Databricks 工作区地址
-- `DATABRICKS_TOKEN`: Databricks 访问令牌
+- `DATABRICKS_HOST`: Databricks 工作区地址（单工作区用法）
+- `DATABRICKS_TOKEN`: Databricks 访问令牌（单工作区用法）
 - `CHAT_ID`: Telegram 聊天 ID（可选）
 - `BOT_TOKEN`: Telegram Bot 令牌（可选）
+
+支持多用户/多工作区：可同时配置 10 组带后缀的变量，后缀从 A 到 J。
+只要某一组同时设置了 Host 和 Token，就会被自动识别和处理。
+
+- `DATABRICKS_HOST_A` / `DATABRICKS_TOKEN_A`
+- `DATABRICKS_HOST_B` / `DATABRICKS_TOKEN_B`
+- `DATABRICKS_HOST_C` / `DATABRICKS_TOKEN_C`
+- `DATABRICKS_HOST_D` / `DATABRICKS_TOKEN_D`
+- `DATABRICKS_HOST_E` / `DATABRICKS_TOKEN_E`
+- `DATABRICKS_HOST_F` / `DATABRICKS_TOKEN_F`
+- `DATABRICKS_HOST_G` / `DATABRICKS_TOKEN_G`
+- `DATABRICKS_HOST_H` / `DATABRICKS_TOKEN_H`
+- `DATABRICKS_HOST_I` / `DATABRICKS_TOKEN_I`
+- `DATABRICKS_HOST_J` / `DATABRICKS_TOKEN_J`
+
+说明：
+- 如果未配置任何带后缀的变量，则继续使用未带后缀的 `DATABRICKS_HOST` 和 `DATABRICKS_TOKEN`（并在缺失时回退到代码中的默认值）。
+- 如果配置了任意后缀变量组，则按组并行处理；可选地还会同时处理未带后缀的一组（如果这两个变量也被设置）。
+- Telegram 的 CHAT_ID 与 BOT_TOKEN 为全局配置，对所有工作区通用。
 
 ### 3. 部署到 Cloudflare Workers
 
