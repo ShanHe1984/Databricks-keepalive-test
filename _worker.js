@@ -27,6 +27,108 @@ function getConfig(env) {
   };
 }
 
+// 获取多用户配置（支持 A-J 后缀）
+function getAllConfigs(env) {
+  const chatId = env.CHAT_ID || DEFAULT_CONFIG.CHAT_ID;
+  const botToken = env.BOT_TOKEN || DEFAULT_CONFIG.BOT_TOKEN;
+  const suffixes = ['A','B','C','D','E','F','G','H','I','J'];
+  const configs = [];
+
+  for (const s of suffixes) {
+    const host = env[`DATABRICKS_HOST_${s}`];
+    const token = env[`DATABRICKS_TOKEN_${s}`];
+    if (host && token) {
+      configs.push({
+        DATABRICKS_HOST: host,
+        DATABRICKS_TOKEN: token,
+        CHAT_ID: chatId,
+        BOT_TOKEN: botToken,
+        key: s,
+        source: {
+          host: '环境变量',
+          token: '环境变量',
+          chatId: chatId ? '环境变量' : '默认值',
+          botToken: botToken ? '环境变量' : '默认值'
+        }
+      });
+    }
+  }
+
+  if (configs.length === 0) {
+    const single = getConfig(env);
+    single.key = 'DEFAULT';
+    return [single];
+  }
+
+  if (env.DATABRICKS_HOST && env.DATABRICKS_TOKEN) {
+    configs.unshift({
+      DATABRICKS_HOST: env.DATABRICKS_HOST,
+      DATABRICKS_TOKEN: env.DATABRICKS_TOKEN,
+      CHAT_ID: chatId,
+      BOT_TOKEN: botToken,
+      key: 'DEFAULT',
+      source: {
+        host: '环境变量',
+        token: '环境变量',
+        chatId: chatId ? '环境变量' : '默认值',
+        botToken: botToken ? '环境变量' : '默认值'
+      }
+    });
+  }
+
+  return configs;
+}
+
+async function getAppsStatusMulti(configs) {
+  const summary = { total: 0, active: 0, stopped: 0, unknown: 0, other: 0 };
+  const apps = [];
+  const errors = [];
+
+  const tasks = configs.map(async (cfg) => {
+    try {
+      const result = await getAppsStatus(cfg);
+      // 标记来源
+      const markedApps = (result.apps || []).map(a => ({ ...a, workspace: cfg.key || 'DEFAULT' }));
+      apps.push(...markedApps);
+      summary.total += result.summary.total || 0;
+      summary.active += result.summary.active || 0;
+      summary.stopped += result.summary.stopped || 0;
+      summary.unknown += result.summary.unknown || 0;
+      summary.other += result.summary.other || 0;
+    } catch (e) {
+      errors.push({ workspace: cfg.key || 'DEFAULT', error: e.message });
+    }
+  });
+
+  await Promise.all(tasks);
+
+  return { summary, apps, errors };
+}
+
+async function checkAndStartAppsMulti(configs) {
+  const allResults = [];
+  const tasks = configs.map(async (cfg) => {
+    const res = await checkAndStartApps(cfg);
+    // 标记来源
+    res.forEach(r => { r.workspace = cfg.key || 'DEFAULT'; });
+    allResults.push(...res);
+  });
+  await Promise.all(tasks);
+  return allResults;
+}
+
+async function startStoppedAppsMulti(configs) {
+  const allResults = [];
+  const tasks = configs.map(async (cfg) => {
+    const res = await startStoppedApps(cfg);
+    // 标记来源
+    res.forEach(r => { r.workspace = cfg.key || 'DEFAULT'; });
+    allResults.push(...res);
+  });
+  await Promise.all(tasks);
+  return allResults;
+}
+
 // 发送 Telegram 通知
 async function sendTelegramNotification(config, message) {
   const { CHAT_ID, BOT_TOKEN } = config;
@@ -712,13 +814,14 @@ export default {
     // API 端点
     if (path === '/check') {
       try {
-        const config = getConfig(env);
-        const result = await checkAndStartApps(config);
+        const configs = getAllConfigs(env);
+        const result = await checkAndStartAppsMulti(configs);
         return new Response(JSON.stringify({
           success: true,
           message: '检查完成',
           timestamp: new Date().toISOString(),
-          results: result
+          results: result,
+          sets_count: configs.length
         }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -735,13 +838,14 @@ export default {
     
     if (path === '/start') {
       try {
-        const config = getConfig(env);
-        const result = await startStoppedApps(config);
+        const configs = getAllConfigs(env);
+        const result = await startStoppedAppsMulti(configs);
         return new Response(JSON.stringify({
           success: true,
           message: '启动操作完成',
           timestamp: new Date().toISOString(),
-          results: result
+          results: result,
+          sets_count: configs.length
         }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -758,13 +862,14 @@ export default {
     
     if (path === '/status') {
       try {
-        const config = getConfig(env);
-        const result = await getAppsStatus(config);
+        const configs = getAllConfigs(env);
+        const result = await getAppsStatusMulti(configs);
         return new Response(JSON.stringify({
           success: true,
           message: '状态获取完成',
           timestamp: new Date().toISOString(),
-          results: result
+          results: result,
+          sets_count: configs.length
         }), {
           headers: { 'Content-Type': 'application/json' }
         });
@@ -780,18 +885,28 @@ export default {
     }
     
     if (path === '/config') {
-      const config = getConfig(env);
-      const maskedToken = config.DATABRICKS_TOKEN ? 
-        config.DATABRICKS_TOKEN.substring(0, 10) + '...' : '未设置';
-      const maskedBotToken = config.BOT_TOKEN ? 
-        config.BOT_TOKEN.substring(0, 10) + '...' : '未设置';
+      const configs = getAllConfigs(env);
+      const first = configs[0] || {};
+      const maskedToken = first.DATABRICKS_TOKEN ? 
+        first.DATABRICKS_TOKEN.substring(0, 10) + '...' : '未设置';
+      const maskedBotToken = first.BOT_TOKEN ? 
+        first.BOT_TOKEN.substring(0, 10) + '...' : '未设置';
+
+      const configured_sets = configs.map(c => ({
+        key: c.key || 'DEFAULT',
+        DATABRICKS_HOST: c.DATABRICKS_HOST,
+        DATABRICKS_TOKEN: c.DATABRICKS_TOKEN ? c.DATABRICKS_TOKEN.substring(0, 10) + '...' : '未设置',
+        source: c.source
+      }));
       
       return new Response(JSON.stringify({
-        DATABRICKS_HOST: config.DATABRICKS_HOST,
+        DATABRICKS_HOST: first.DATABRICKS_HOST,
         DATABRICKS_TOKEN: maskedToken,
-        CHAT_ID: config.CHAT_ID || '未设置',
+        CHAT_ID: first.CHAT_ID || '未设置',
         BOT_TOKEN: maskedBotToken,
-        source: config.source
+        source: first.source,
+        configured_sets,
+        sets_count: configs.length
       }, null, 2), {
         headers: { 'Content-Type': 'application/json' }
       });
@@ -799,8 +914,9 @@ export default {
     
     if (path === '/test-notification') {
       try {
-        const config = getConfig(env);
-        const success = await testNotification(config);
+        const configs = getAllConfigs(env);
+        const baseConfig = configs[0];
+        const success = await testNotification(baseConfig);
         
         if (success) {
           return new Response(JSON.stringify({
@@ -851,8 +967,8 @@ export default {
     console.log('开始定时检查 Databricks Apps 状态...');
     
     try {
-      const config = getConfig(env);
-      await checkAndStartApps(config);
+      const configs = getAllConfigs(env);
+      await checkAndStartAppsMulti(configs);
       console.log('定时检查完成');
     } catch (error) {
       console.error('定时检查过程中出错:', error);
