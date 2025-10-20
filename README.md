@@ -37,19 +37,8 @@ Databricks部署节点视频教程：https://youtu.be/r35kK77PlLg
 - `CHAT_ID`: Telegram 聊天 ID（可选）
 - `BOT_TOKEN`: Telegram Bot 令牌（可选）
 
-支持多用户/多工作区：可同时配置 10 组带后缀的变量，后缀从 A 到 J。
+支持多用户/多工作区：
 只要某一组同时设置了 Host 和 Token，就会被自动识别和处理。
-
-- `DATABRICKS_HOST_A` / `DATABRICKS_TOKEN_A`
-- `DATABRICKS_HOST_B` / `DATABRICKS_TOKEN_B`
-- `DATABRICKS_HOST_C` / `DATABRICKS_TOKEN_C`
-- `DATABRICKS_HOST_D` / `DATABRICKS_TOKEN_D`
-- `DATABRICKS_HOST_E` / `DATABRICKS_TOKEN_E`
-- `DATABRICKS_HOST_F` / `DATABRICKS_TOKEN_F`
-- `DATABRICKS_HOST_G` / `DATABRICKS_TOKEN_G`
-- `DATABRICKS_HOST_H` / `DATABRICKS_TOKEN_H`
-- `DATABRICKS_HOST_I` / `DATABRICKS_TOKEN_I`
-- `DATABRICKS_HOST_J` / `DATABRICKS_TOKEN_J`
 
 说明：
 - 如果未配置任何带后缀的变量，则继续使用未带后缀的 `DATABRICKS_HOST` 和 `DATABRICKS_TOKEN`（并在缺失时回退到代码中的默认值）。
